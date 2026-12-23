@@ -1073,12 +1073,14 @@ final class SystemMonitor: ObservableObject {
 
         let all = client.keys { name in
             TemperatureSensorSelector.isCPUTemperatureKey(name, platform: cpuTemperaturePlatform)
-                || name.hasPrefix("Tg")
+                || Self.isIntelCPUCoreKey(name)
+                || Self.isGPUTemperatureKey(name)
                 || name.range(of: "^TB[0-9]T$", options: .regularExpression) != nil
         }
         cpuKeys = all.filter {
             TemperatureSensorSelector.isCPUTemperatureKey($0.name,
                                                           platform: cpuTemperaturePlatform)
+                || Self.isIntelCPUCoreKey($0.name)
         }
         preferredCPUKeys = cpuKeys.filter {
             TemperatureSensorSelector.isCPUCoreKey($0.name, platform: cpuTemperaturePlatform)
@@ -1089,8 +1091,26 @@ final class SystemMonitor: ObservableObject {
         // core sensors with no reading at all.
         let preferredNames = Set(preferredCPUKeys.map(\.name))
         fallbackCPUKeys = cpuKeys.filter { !preferredNames.contains($0.name) }
-        gpuKeys = all.filter { $0.name.hasPrefix("Tg") }
+        gpuKeys = all.filter { Self.isGPUTemperatureKey($0.name) }
         batteryKeys = all.filter { $0.name.hasPrefix("TB") }
+    }
+
+    /// Intel Macs name their sensors differently: TC<n>C per CPU core, TG* for
+    /// the GPU. Display only; fan control keeps its own key discovery.
+    private static func isIntelCPUCoreKey(_ name: String) -> Bool {
+        #if arch(x86_64)
+        return name.range(of: "^TC[1-9]C$", options: .regularExpression) != nil
+        #else
+        return false
+        #endif
+    }
+
+    private static func isGPUTemperatureKey(_ name: String) -> Bool {
+        #if arch(x86_64)
+        return name.hasPrefix("Tg") || name.hasPrefix("TG")
+        #else
+        return name.hasPrefix("Tg")
+        #endif
     }
 
     static let fanTelemetryCount: Int = {
